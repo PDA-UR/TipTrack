@@ -49,6 +49,7 @@ class SurfaceSelector:
 
         if not os.path.exists(CONFIG_FILE_PATH):
             print('No config file found, creating one...')
+            os.makedirs(CONFIG_FILE_PATH)
             config.write(open(os.path.join(CONFIG_FILE_PATH, CONFIG_FILE_NAME), 'w'))
 
         config.read(os.path.join(CONFIG_FILE_PATH, CONFIG_FILE_NAME))
