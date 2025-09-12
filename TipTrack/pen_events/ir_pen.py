@@ -4,7 +4,7 @@ import time
 import datetime
 import numpy as np
 import skimage
-import cv2
+# import cv2
 
 import Constants
 from TipTrack.pen_events.pen_state import PenState
@@ -83,28 +83,28 @@ class IRPen:
     # @ timeit('get_ir_pen_events_new')
     def get_ir_pen_events(self, camera_frames, transform_matrices):
 
-        new_data = self.get_new_pen_data(camera_frames, transform_matrices)
-        # new_data = self.get_new_test_data()
+        generate_new_pen_events = self.get_new_pen_data(camera_frames, transform_matrices)
+        # generate_new_pen_events = self.get_new_test_data()
 
-        # self.preview_rois(new_data, camera_frames[0])
+        # self.preview_rois(generate_new_pen_events, camera_frames[0])
 
         if DEBUG_MODE:
-            self.__debug_mode_preview_rois(new_data)
-            self.__debug_mode_preview_table_view(new_data)
+            self.__debug_mode_preview_rois(generate_new_pen_events)
+            self.__debug_mode_preview_table_view(generate_new_pen_events)
 
-        timestamp = round(time.time() * 1000)
+        # timestamp = round(time.time() * 1000)
 
-        # for i in range(len(new_data)):
-        #     for entry in new_data[i]:
+        # for i in range(len(generate_new_pen_events)):
+        #     for entry in generate_new_pen_events[i]:
         #         if entry['prediction'] == 'draw':
         #             print('Save ROI')
         #             cv2.imwrite('rois_draw/cam_{}_draw_{}.png'.format(i, timestamp), entry['roi'])
 
         # with open('debug_data.txt', 'a') as file:
-        #     file.write(str(new_data) + '\n')
+        #     file.write(str(generate_new_pen_events) + '\n')
 
         # TODO: Rework subpixel coordinates calculation
-        new_pen_events = self.generate_new_pen_events(new_data)
+        new_pen_events = self.generate_new_pen_events(generate_new_pen_events)
 
         if len(new_pen_events) > 2:
             print('[IRPen]: TOO MANY NEW PEN EVENTS!')
@@ -186,6 +186,7 @@ class IRPen:
             return transformed_coords
         except Exception as e:
             print('[IRPen]: Error in transform_coords_to_output_res(). Maybe the transform_matrix is malformed?')
+            print('transform_matrix:', transform_matrix)
             print(e)
             sys.exit(1)
 
@@ -265,87 +266,90 @@ class IRPen:
             thickness=3
         )
 
-    def generate_new_pen_events(self, new_data):
+    def generate_new_pen_events(self, new_data_grouped_by_cam):
 
         new_pen_events = []
 
-        # Every camera sees at least one point -> Check which points likely belong together
-        if len(new_data[0]) > 0 and len(new_data[1]) > 0:
-            point_distance_pairs_by_y_value = self.find_point_pairs_with_similar_y_value(new_data[0], new_data[1])
-            # print(point_distance_pairs_by_y_value)
+        # If we have more than one camera, we can try to merge the data
+        if len(new_data_grouped_by_cam) > 1:
+            # Every camera sees at least one point -> Check which points likely belong together
+            # TODO: The following code should work even with more than two cameras
+            if len(new_data_grouped_by_cam[0]) > 0 and len(new_data_grouped_by_cam[1]) > 0:
+                point_distance_pairs_by_y_value = self.find_point_pairs_with_similar_y_value(new_data_grouped_by_cam[0], new_data_grouped_by_cam[1])
+                # print(point_distance_pairs_by_y_value)
 
-            for pair in point_distance_pairs_by_y_value:
+                for pair in point_distance_pairs_by_y_value:
 
-                cam_0_index = pair[0]
-                cam_1_index = pair[1]
+                    cam_0_index = pair[0]
+                    cam_1_index = pair[1]
 
-                # If one of the points has already been used, we can continue
-                if new_data[0][cam_0_index]['used'] or new_data[1][cam_1_index]['used']:
-                    continue
-
-                y_distance_between_points_abs = pair[2]
-                x_distance_between_points = pair[3]
-
-                prediction_0 = new_data[0][cam_0_index]['prediction']
-                prediction_1 = new_data[1][cam_1_index]['prediction']
-
-                n = 2
-
-                # If both points have similar y values
-                if y_distance_between_points_abs <= n * CROP_IMAGE_SIZE:
-                    # L and R order impossible for a pair
-                    if x_distance_between_points < - n * CROP_IMAGE_SIZE:
+                    # If one of the points has already been used, we can continue
+                    if new_data_grouped_by_cam[0][cam_0_index]['used'] or new_data_grouped_by_cam[1][cam_1_index]['used']:
                         continue
-                    # Two points are close on both x and y-axis
-                    elif -n*CROP_IMAGE_SIZE <= x_distance_between_points <= n*CROP_IMAGE_SIZE:
-                        if prediction_0 == 'draw' and prediction_1 == 'draw':
-                            # New draw event from center point
-                            (center_x, center_y) = self.get_center_point(new_data[0][cam_0_index]['subpixel_coords'],
-                                                                         new_data[1][cam_1_index]['subpixel_coords'])
 
-                            new_pen_events.append(self.__generate_new_pen_event('draw', center_x, center_y))
-                            new_data[0][cam_0_index]['used'] = True
-                            new_data[1][cam_1_index]['used'] = True
-                        elif prediction_0 == 'hover' and prediction_1 == 'hover':
-                            # New hover event from center point
-                            (center_x, center_y) = self.get_center_point(new_data[0][cam_0_index]['subpixel_coords'],
-                                                                         new_data[1][cam_1_index]['subpixel_coords'])
+                    y_distance_between_points_abs = pair[2]
+                    x_distance_between_points = pair[3]
 
-                            new_pen_events.append(self.__generate_new_pen_event('hover', center_x, center_y))
-                            new_data[0][cam_0_index]['used'] = True
-                            new_data[1][cam_1_index]['used'] = True
+                    prediction_0 = new_data_grouped_by_cam[0][cam_0_index]['prediction']
+                    prediction_1 = new_data_grouped_by_cam[1][cam_1_index]['prediction']
+
+                    n = 2
+
+                    # If both points have similar y values
+                    if y_distance_between_points_abs <= n * CROP_IMAGE_SIZE:
+                        # L and R order impossible for a pair
+                        if x_distance_between_points < - n * CROP_IMAGE_SIZE:
+                            continue
+                        # Two points are close on both x and y-axis
+                        elif -n*CROP_IMAGE_SIZE <= x_distance_between_points <= n*CROP_IMAGE_SIZE:
+                            if prediction_0 == 'draw' and prediction_1 == 'draw':
+                                # New draw event from center point
+                                (center_x, center_y) = self.get_center_point(new_data_grouped_by_cam[0][cam_0_index]['subpixel_coords'],
+                                                                             new_data_grouped_by_cam[1][cam_1_index]['subpixel_coords'])
+
+                                new_pen_events.append(self.__generate_new_pen_event('draw', center_x, center_y))
+                                new_data_grouped_by_cam[0][cam_0_index]['used'] = True
+                                new_data_grouped_by_cam[1][cam_1_index]['used'] = True
+                            elif prediction_0 == 'hover' and prediction_1 == 'hover':
+                                # New hover event from center point
+                                (center_x, center_y) = self.get_center_point(new_data_grouped_by_cam[0][cam_0_index]['subpixel_coords'],
+                                                                             new_data_grouped_by_cam[1][cam_1_index]['subpixel_coords'])
+
+                                new_pen_events.append(self.__generate_new_pen_event('hover', center_x, center_y))
+                                new_data_grouped_by_cam[0][cam_0_index]['used'] = True
+                                new_data_grouped_by_cam[1][cam_1_index]['used'] = True
+                            else:
+                                # Maybe draw wins? and new event from center point?
+                                (center_x, center_y) = self.get_center_point(new_data_grouped_by_cam[0][cam_0_index]['subpixel_coords'],
+                                                                             new_data_grouped_by_cam[1][cam_1_index]['subpixel_coords'])
+
+                                new_pen_events.append(self.__generate_new_pen_event('draw', center_x, center_y))
+                                new_data_grouped_by_cam[0][cam_0_index]['used'] = True
+                                new_data_grouped_by_cam[1][cam_1_index]['used'] = True
+
+                        # Points have similar y values but different x values
                         else:
-                            # Maybe draw wins? and new event from center point?
-                            (center_x, center_y) = self.get_center_point(new_data[0][cam_0_index]['subpixel_coords'],
-                                                                         new_data[1][cam_1_index]['subpixel_coords'])
+                            if prediction_0 == 'draw' and prediction_1 == 'draw':
+                                # Unlikely that two predictions are false -> Treat them as seperate events
+                                continue
+                            elif prediction_0 == 'hover' and prediction_1 == 'hover':
+                                # New event from center point
+                                (center_x, center_y) = self.get_center_point(new_data_grouped_by_cam[0][cam_0_index]['subpixel_coords'],
+                                                                             new_data_grouped_by_cam[1][cam_1_index]['subpixel_coords'])
 
-                            new_pen_events.append(self.__generate_new_pen_event('draw', center_x, center_y))
-                            new_data[0][cam_0_index]['used'] = True
-                            new_data[1][cam_1_index]['used'] = True
-
-                    # Points have similar y values but different x values
+                                new_pen_events.append(self.__generate_new_pen_event('hover', center_x, center_y))
+                                new_data_grouped_by_cam[0][cam_0_index]['used'] = True
+                                new_data_grouped_by_cam[1][cam_1_index]['used'] = True
+                            else:
+                                # difficult: Prediction of one point must be wrong or two separate events
+                                continue
                     else:
-                        if prediction_0 == 'draw' and prediction_1 == 'draw':
-                            # Unlikely that two predictions are false -> Treat them as seperate events
-                            continue
-                        elif prediction_0 == 'hover' and prediction_1 == 'hover':
-                            # New event from center point
-                            (center_x, center_y) = self.get_center_point(new_data[0][cam_0_index]['subpixel_coords'],
-                                                                         new_data[1][cam_1_index]['subpixel_coords'])
-
-                            new_pen_events.append(self.__generate_new_pen_event('hover', center_x, center_y))
-                            new_data[0][cam_0_index]['used'] = True
-                            new_data[1][cam_1_index]['used'] = True
-                        else:
-                            # difficult: Prediction of one point must be wrong or two separate events
-                            continue
-                else:
-                    # Points do not have similar y-values. must be different events
-                    continue
+                        # Points do not have similar y-values. must be different events
+                        continue
 
         # Deal with remaining points
-        for i in range(len(new_data)):
-            for entry in new_data[i]:
+        for i in range(len(new_data_grouped_by_cam)):
+            for entry in new_data_grouped_by_cam[i]:
                 if not entry['used']:
                     if entry['prediction'] == 'draw':
                         new_pen_events.append(self.__generate_new_pen_event('draw',

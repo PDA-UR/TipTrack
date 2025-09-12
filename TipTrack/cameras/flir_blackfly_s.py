@@ -1,5 +1,4 @@
 import datetime
-import os
 import time
 import cv2
 
@@ -11,26 +10,28 @@ from TipTrack.utility.camera_undistortion_utility import CameraUndistortionUtili
 
 # CONSTANTS and Camera Settings
 
-DEBUG_MODE = False
+DEBUG_MODE:bool = True
 
-INTRINSIC_CAMERA_CALIBRATION = False  # Enable to load stored intrinsic camera calibration data and apply to frames.
+INTRINSIC_CAMERA_CALIBRATION:bool = False  # Enable to load stored intrinsic camera calibration data and apply to frames.
 
-FRAME_WIDTH = 1920  # 800  # 1920
-FRAME_HEIGHT = 1200  # 600  # 1200
-EXPOSURE_TIME_MICROSECONDS = 600  # 600  # μs -> must be lower than the frame time (FRAMERATE / 1000)
-GAIN = 18  # Controls the amplification of the video signal in dB.
-FRAMERATE = 158  # Target number of Frames per Second (Min: 1, Max: 158)
+FRAME_WIDTH =  1920  # 1920  # 800
+FRAME_HEIGHT = 1200 # 1200  # 600
+EXPOSURE_TIME_MICROSECONDS = 100  # 600  must be lower than the frame time (FRAMERATE / 1000) to not reduce the framerate
+GAIN = 18  # 18  # Controls the amplification of the video signal in dB.
+FRAMERATE = 158  # 158  # Target number of Frames per Second (Min: 1, Max: 158)
 NUM_BUFFERS = 1  # Number of roi buffers per camera
 
-# Specify the Serial Numbers of the primary and secondary camera. Needed for the hardware trigger
-SERIAL_NUMBER_MASTER = str(22260470)
-SERIAL_NUMBER_SLAVE = str(22260466)
+USE_HARDWARE_TRIGGER = False
+
+# Specify the Serial Numbers of the primary and secondary camera. Needed for the hardware trigger, but only if USE_HARDWARE_TRIGGER=True
+SERIAL_NUMBER_PRIMARY = str(22260470)
+SERIAL_NUMBER_SECONDARY = str(22260466)
 
 
 # Global variables
 
-cam_image_master = None
-cam_image_slave = None
+cam_image_primary = None
+cam_image_secondary = None
 all_cameras_ready = False
 matrices = [[]]
 
@@ -49,6 +50,7 @@ class DeviceEventHandler(PySpin.DeviceEventHandler):
         self.cam = cam
         self.subscriber = subscriber
         self.rectify_maps = rectify_maps
+        self.camera_serial_number = str(PySpin.CStringPtr(cam.GetTLDeviceNodeMap().GetNode('DeviceSerialNumber')).GetValue())
 
     def OnDeviceEvent(self, event_name):
         """ OnDeviceEvent
@@ -76,46 +78,61 @@ class DeviceEventHandler(PySpin.DeviceEventHandler):
 
         if image_result.IsIncomplete():  # Ensure roi completion
             print('[Flir BlackFly S]: Warning: Image incomplete with Image Status %d' % image_result.GetImageStatus())
+            #  Images retrieved directly from the camera need to be released in order to keep from filling the buffer.
+            image_result.Release()
+            return
+
+        if not USE_HARDWARE_TRIGGER:
+            image_result = image_result.GetNDArray()
+            if INTRINSIC_CAMERA_CALIBRATION:
+                image_result = cv2.remap(image_result, self.rectify_maps[0], self.rectify_maps[1],
+                                         interpolation=cv2.INTER_LINEAR)
+
+            if self.subscriber is not None:
+                global matrices
+                self.subscriber.on_new_frame_group([image_result], [self.camera_serial_number], matrices)
+
         else:
-            if self.cam_id == SERIAL_NUMBER_MASTER:
-                global cam_image_master
+            if self.cam_id == SERIAL_NUMBER_PRIMARY:
+                global cam_image_primary
 
                 if INTRINSIC_CAMERA_CALIBRATION:
-                    cam_image_master = cv2.remap(image_result.GetNDArray(), self.rectify_maps[0], self.rectify_maps[1],
-                                                 interpolation=cv2.INTER_LINEAR)
+                    cam_image_primary = cv2.remap(image_result.GetNDArray(), self.rectify_maps[0], self.rectify_maps[1],
+                                                  interpolation=cv2.INTER_LINEAR)
                 else:
-                    cam_image_master = image_result.GetNDArray()
-            elif self.cam_id == SERIAL_NUMBER_SLAVE:
-                global cam_image_slave
+                    cam_image_primary = image_result.GetNDArray()
+            elif self.cam_id == SERIAL_NUMBER_SECONDARY:
+                global cam_image_secondary
 
                 if INTRINSIC_CAMERA_CALIBRATION:
-                    cam_image_slave = cv2.remap(image_result.GetNDArray(), self.rectify_maps[0], self.rectify_maps[1],
-                                                interpolation=cv2.INTER_LINEAR)
+                    cam_image_secondary = cv2.remap(image_result.GetNDArray(), self.rectify_maps[0], self.rectify_maps[1],
+                                                    interpolation=cv2.INTER_LINEAR)
                 else:
-                    cam_image_slave = image_result.GetNDArray()
+                    cam_image_secondary = image_result.GetNDArray()
 
-                # TODO: This is not working properly. Sometimes not both frames are available when the slave camera is finished. This causes dropped frames right now.
+                # TODO: This is not working properly. Sometimes not both frames are available when the secondary camera
+                #  is finished. This causes dropped frames right now.
                 self.check_both_frames_available()
 
         #  Images retrieved directly from the camera need to be released in order to keep from filling the buffer.
         image_result.Release()
 
     def check_both_frames_available(self):
-        global cam_image_master
-        global cam_image_slave
+        global cam_image_primary
+        global cam_image_secondary
 
-        if cam_image_master is not None and cam_image_slave is not None:
+        if cam_image_primary is not None and cam_image_secondary is not None:
             # self.frame_counter += 1
 
             # print('Got both frames')
             if self.subscriber is not None:
                 global matrices
-                camera_serial_numbers = [SERIAL_NUMBER_MASTER, SERIAL_NUMBER_SLAVE]
-                self.subscriber.on_new_frame_group([cam_image_master, cam_image_slave], camera_serial_numbers, matrices)
+                camera_serial_numbers = [SERIAL_NUMBER_PRIMARY, SERIAL_NUMBER_SECONDARY]
+                self.subscriber.on_new_frame_group([cam_image_primary, cam_image_secondary], camera_serial_numbers, matrices)
 
             # Reset variables
-            cam_image_master = None
-            cam_image_slave = None
+            cam_image_primary = None
+            cam_image_secondary = None
 
             if DEBUG_MODE:
                 end_time = datetime.datetime.now()
@@ -125,7 +142,7 @@ class DeviceEventHandler(PySpin.DeviceEventHandler):
                     print('[Flir BlackFly S]: WARNING: Time to get both frames was {}ms, but should be {}ms'.format(run_time, expected_time_between_frames_ms))
                 self.start_time = datetime.datetime.now()
         elif DEBUG_MODE:
-            print('[Flir BlackFly S]: Warning! Not both frames available! Master available: {}, Slave available: {}'.format(cam_image_master is not None, cam_image_slave is not None))
+            print('[Flir BlackFly S]: Warning! Not both frames available! Primary available: {}, secondary available: {}'.format(cam_image_primary is not None, cam_image_secondary is not None))
 
 
 class FlirBlackflyS:
@@ -151,7 +168,11 @@ class FlirBlackflyS:
         self.surface_extractor = SurfaceExtractor()
         self.camera_undistortion_utility = CameraUndistortionUtility(FRAME_WIDTH, FRAME_HEIGHT)
 
-        self.init_cameras(subscriber)
+        # Decide if multiple cameras linked by hardware trigger should be initialized or just a single camera
+        if USE_HARDWARE_TRIGGER:
+            self.__init_multiple_cameras(subscriber)
+        else:
+            self.__init_camera(subscriber)
 
     def get_exposure_time(self):
         return EXPOSURE_TIME_MICROSECONDS
@@ -159,7 +180,47 @@ class FlirBlackflyS:
     def get_gain(self):
         return GAIN
 
-    def init_cameras(self, subscriber):
+    def __init_camera(self, subscriber):
+        self.pyspin_system = PySpin.System.GetInstance()  # Retrieve singleton reference to pyspin_system object
+
+        if DEBUG_MODE:
+            version = self.pyspin_system.GetLibraryVersion()  # Get current library version
+            print('[Flir BlackFly S]: Library version: %d.%d.%d.%d' % (version.major, version.minor, version.type,
+                                                                       version.build))
+
+        self.cam_list = self.pyspin_system.GetCameras()  # Retrieve list of cameras from the pyspin_system
+
+        num_cameras = self.cam_list.GetSize()
+        print('[Flir BlackFly S]: Number of cameras detected: %d' % num_cameras)
+
+        # Finish if there are no cameras
+        if num_cameras == 0:
+            self.cam_list.Clear()  # Clear camera list before releasing pyspin_system
+            self.pyspin_system.ReleaseInstance()  # Release pyspin_system instance
+            print('[Flir BlackFly S]: No cameras found')
+            return
+
+        try:
+            if DEBUG_MODE:
+                # Retrieve transport layer nodemaps and print device information for each camera
+                for i, cam in enumerate(self.cam_list):
+                    nodemap_tldevice = cam.GetTLDeviceNodeMap()  # Retrieve Transport layer device nodemap
+                    self.print_device_info(nodemap_tldevice, i)  # Print device information
+
+            cam = self.cam_list[0]
+
+            # Initialize first camera found (others are currently ignored here)
+            self.__initialize_camera(cam, 0, subscriber)
+
+            cam.BeginAcquisition()  # Begin acquiring images
+
+            global all_cameras_ready
+            all_cameras_ready = True
+
+        except PySpin.SpinnakerException as ex:
+            print('[Flir BlackFly S]: SpinnakerException: %s' % ex)
+
+    def __init_multiple_cameras(self, subscriber):
         self.pyspin_system = PySpin.System.GetInstance()  # Retrieve singleton reference to pyspin_system object
 
         if DEBUG_MODE:
@@ -189,11 +250,11 @@ class FlirBlackflyS:
             for i, cam in enumerate(self.cam_list):
                 self.__initialize_camera(cam, i, subscriber)
 
-            cam_slave = self.cam_list.GetBySerial(SERIAL_NUMBER_SLAVE)
-            cam_master = self.cam_list.GetBySerial(SERIAL_NUMBER_MASTER)
+            cam_secondary = self.cam_list.GetBySerial(SERIAL_NUMBER_SECONDARY)
+            cam_primary = self.cam_list.GetBySerial(SERIAL_NUMBER_PRIMARY)
 
-            cam_slave.BeginAcquisition()  # Begin acquiring images
-            cam_master.BeginAcquisition()  # Begin acquiring images
+            cam_secondary.BeginAcquisition()  # Begin acquiring images
+            cam_primary.BeginAcquisition()  # Begin acquiring images
 
             global all_cameras_ready
             all_cameras_ready = True
@@ -218,18 +279,24 @@ class FlirBlackflyS:
         self.device_serial_numbers.append(device_serial_number)
 
         global matrices
-        if device_serial_number == SERIAL_NUMBER_MASTER:
-            # Make sure that the master camera will always be the first in the list
-            matrices[0] = self.surface_extractor.get_homography(FRAME_WIDTH, FRAME_HEIGHT,
-                                                                'Flir Blackfly S {}'.format(device_serial_number))
+        if USE_HARDWARE_TRIGGER:
+            if device_serial_number == SERIAL_NUMBER_PRIMARY:
+                # Make sure that the primary camera will always be the first in the list
+                matrices[0] = self.surface_extractor.get_homography(FRAME_WIDTH, FRAME_HEIGHT,
+                                                                    'Flir Blackfly S {}'.format(device_serial_number))
+            else:
+                matrices.append(self.surface_extractor.get_homography(FRAME_WIDTH, FRAME_HEIGHT,
+                                                                      'Flir Blackfly S {}'.format(
+                                                                          device_serial_number)))
         else:
-            matrices.append(self.surface_extractor.get_homography(FRAME_WIDTH, FRAME_HEIGHT,
-                                                                  'Flir Blackfly S {}'.format(
-                                                                      device_serial_number)))
+            matrices = [self.surface_extractor.get_homography(FRAME_WIDTH, FRAME_HEIGHT,
+                                                                      'Flir Blackfly S {}'.format(
+                                                                          device_serial_number))]
 
         cam.Init()  # Initialize camera
 
-        self.init_hardware_trigger(cam, device_serial_number)
+        if USE_HARDWARE_TRIGGER:
+            self.init_hardware_trigger(cam, device_serial_number)
 
         device_event_handler = self.configure_device_events(cam, device_serial_number, subscriber)
         self.device_event_handlers.append(device_event_handler)
@@ -242,17 +309,17 @@ class FlirBlackflyS:
     def init_hardware_trigger(self, cam, device_serial_number):
         """ init_hardware_trigger
 
-            This will set up the cameras in a way so that the master camera will control when all other cameras
+            This will set up the cameras in a way so that the primary camera will control when all other cameras
             take a picture. This should sync the images as good as possible.
         """
-        if device_serial_number == SERIAL_NUMBER_MASTER:  # Set Master
+        if device_serial_number == SERIAL_NUMBER_PRIMARY:  # Set primary camera
             cam.TriggerMode.SetValue(PySpin.TriggerMode_Off)
             cam.TriggerSource.SetValue(PySpin.TriggerSource_Software)
             cam.LineSelector.SetValue(PySpin.LineSelector_Line1)
             cam.LineMode.SetValue(PySpin.LineMode_Output)
             cam.LineSelector.SetValue(PySpin.LineSelector_Line2)
             cam.V3_3Enable.SetValue(True)
-        elif device_serial_number == SERIAL_NUMBER_SLAVE:  # Set Slave
+        elif device_serial_number == SERIAL_NUMBER_SECONDARY:  # Set secondary camera
             cam.TriggerMode.SetValue(PySpin.TriggerMode_Off)
             cam.TriggerSource.SetValue(PySpin.TriggerSource_Line3)
             cam.TriggerOverlap.SetValue(PySpin.TriggerOverlap_ReadOut)
@@ -260,7 +327,7 @@ class FlirBlackflyS:
             cam.TriggerActivation.SetValue(PySpin.TriggerActivation_FallingEdge)
             cam.TriggerMode.SetValue(PySpin.TriggerMode_On)
         else:
-            print('[Flir BlackFly S]: WRONG CAMERA ID FOR MASTER AND SLAVE!:', type(device_serial_number))
+            print('[Flir BlackFly S]: WRONG CAMERA ID FOR PRIMARY AND SECONDARY!:', type(device_serial_number))
 
     def apply_camera_settings(self, cam, serial_number):
 
@@ -280,17 +347,20 @@ class FlirBlackflyS:
 
         # Check if AutoExposure is off and exposure mode is set to "Timed" (needed for manually setting exposure)
         if cam.ExposureMode.GetValue() != PySpin.ExposureMode_Timed:
-            print('[Flir BlackFly S]: PySpin:Camera: Can not set exposure! Exposure Mode needs to be Timed')
+            print('[Flir BlackFly S]: PySpin:Camera: Cannot set exposure! Exposure Mode needs to be Timed')
             return False
         if cam.ExposureAuto.GetValue() != PySpin.ExposureAuto_Off:
-            print('[Flir BlackFly S]: PySpin:Camera: Can not set exposure! Exposure is Auto')
+            print('[Flir BlackFly S]: PySpin:Camera: Cannot set exposure! Exposure is Auto')
             return False
 
         # Set Exposure Time (in microseconds).
         # Exposure time should not be greater than frame time, this would reduce the resulting framerare
         if cam.ExposureTime.GetAccessMode() == PySpin.RW:
+            max_exposure_time = cam.ExposureTime.GetMax()
             cam.ExposureTime.SetValue(
-                max(cam.ExposureTime.GetMin(), min(cam.ExposureTime.GetMax(), float(EXPOSURE_TIME_MICROSECONDS))))
+                max(cam.ExposureTime.GetMin(), min(max_exposure_time, float(EXPOSURE_TIME_MICROSECONDS))))
+            if max_exposure_time < EXPOSURE_TIME_MICROSECONDS:
+                print("[Flir BlackFly S]: WARNING: Wanted to set exposure time to {} microseconds, but max possible value is {}".format(EXPOSURE_TIME_MICROSECONDS, max_exposure_time))
         else:
             print('[Flir BlackFly S]: PySpin:Camera:Failed to set exposure to:{}'.format(EXPOSURE_TIME_MICROSECONDS))
             return False
@@ -312,18 +382,21 @@ class FlirBlackflyS:
 
         # TODO: Check if manually setting the Black Level has any impact on our output frames
 
-        # Set Acquisiton Frame Rate only for Master camera
-        if serial_number == SERIAL_NUMBER_MASTER:
-            # Set Acquisiton Frame Rate Enable = True to be able to manually set the framerate
+        # Set Acquisition Frame Rate only for primary camera
+        if not USE_HARDWARE_TRIGGER or serial_number == SERIAL_NUMBER_PRIMARY:
+            # Set Acquisition Frame Rate Enable = True to be able to manually set the framerate
             if cam.AcquisitionFrameRateEnable.GetAccessMode() == PySpin.RW:
                 cam.AcquisitionFrameRateEnable.SetValue(True)
             else:
-                print("[Flir BlackFly S]: PySpin:Camera:AcquisionFrameRateEnable: no access")
+                print("[Flir BlackFly S]: PySpin:Camera:AcquisitionFrameRateEnable: no access")
                 return False
 
             # Set Camera Acquisition Framerate
             if cam.AcquisitionFrameRate.GetAccessMode() == PySpin.RW:
-                cam.AcquisitionFrameRate.SetValue(min(cam.AcquisitionFrameRate.GetMax(), FRAMERATE))
+                max_possible_framerate = cam.AcquisitionFrameRate.GetMax()
+                cam.AcquisitionFrameRate.SetValue(min(max_possible_framerate, FRAMERATE))
+                if max_possible_framerate < FRAMERATE:
+                    print("[Flir BlackFly S]: WARNING: Wanted to set framerate to {}, but max possible value is {}".format(FRAMERATE, max_possible_framerate))
             else:
                 print("[Flir BlackFly S]: PySpin:Camera:Failed to set CameraAcquisitionFramerate to:{}".format(FRAMERATE))
                 return False
@@ -362,10 +435,11 @@ class FlirBlackflyS:
             print('[Flir BlackFly S]: Unable to set Buffer Count (Integer node retrieval). Aborting...\n')
             return False
 
-        # Display Buffer Info
-        # print('Default Buffer Handling Mode: %s' % handling_mode_entry.GetDisplayName())
-        # print('Default Buffer Count: %d' % buffer_count.GetValue())
-        # print('Maximum Buffer Count: %d' % buffer_count.GetMax())
+        if DEBUG_MODE:
+            # Display Buffer Info
+            print('Default Buffer Handling Mode: %s' % handling_mode_entry.GetDisplayName())
+            print('Default Buffer Count: %d' % buffer_count.GetValue())
+            print('Maximum Buffer Count: %d' % buffer_count.GetMax())
 
         buffer_count.SetValue(NUM_BUFFERS)
 
@@ -548,7 +622,7 @@ class FlirBlackflyS:
             # scope.
 
             camera.RegisterEventHandler(device_event_handler, 'EventExposureEnd')
-            # print('Device event handler registered specifically to EventExposureEnd events')
+            print('[Flir BlackFly S]: Device event handler registered specifically to EventExposureEnd events')
             # print('')
 
         except PySpin.SpinnakerException as ex:
@@ -583,5 +657,28 @@ class FlirBlackflyS:
         # self.pyspin_system.ReleaseInstance()
 
 
+class CameraTester:
+
+    current_frames = []
+
+    def __init__(self):
+        self.flir_blackfly_s = FlirBlackflyS(subscriber=self)
+        self.loop()
+
+    def on_new_frame_group(self, frames, camera_serial_numbers, matrices):
+        self.current_frames = frames
+
+    def loop(self):
+        while True:
+            for frame in self.current_frames:
+                # print(frame.shape)
+                cv2.imshow('frame', frame)
+                cv2.waitKey(1)
+            time.sleep(0.0001)
+
+
+
+if __name__ == "__main__":
+    camera_tester = CameraTester()
 
 
