@@ -447,8 +447,8 @@ class Main:
     def __process_new_frames(self, frames, matrices):
         active_pen_events, stored_lines, pen_events_to_remove = self.ir_pen.get_ir_pen_events(frames, matrices)
 
-        if JUERGEN_MODE:
-            self.assign_color_to_pen(active_pen_events)
+        # if JUERGEN_MODE:
+        #     self.assign_color_to_pen(active_pen_events)
 
         if SEND_DATA_USING_UNIX_SOCKET:
 

@@ -21,24 +21,33 @@ Figure 2: Hardware setup (1: _FLIR BFS-U3-23S3M-C_ cameras, 2: _Optoma UHZ50_ 4K
 ## Install Python dependencies:
 
 ```
-pip3 install opencv-python
-pip3 install scikit-image
-pip3 install tensorflow
+opencv-python==4.5.5.64
+scikit-image
+tensorflow==2.9.1
+numpy==1.24.3
+keras==2.9.0
 ```
 
 For Flir BlackFly S cameras: Install Spinnaker SDK and PySpin by following the official guide: https://www.flir.com/products/spinnaker-sdk/
+For compatibility reasons, `spinnaker-python==3.1.0.79` will work, newer versions might not.
 
 
 ## Install dependencies for SDL frontend (optional)
 
 If you want to use our sample low latency drawing application:
 
-```
+```bash
 sudo apt install libsdl2-gfx-dev
 sudo apt install libsdl2-image-dev
 sudo apt install libsdl2-ttf-dev
 ```
 
+## Build the SDL frontend:
+
+```bash
+cd TipTrack/sdl_frontend
+make
+```
 
 # Step 2: Setup and calibrate Projector and Cameras
 
