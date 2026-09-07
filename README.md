@@ -16,9 +16,11 @@ Our current setup uses two _FLIR BFS-U3-23S3M-C_ cameras ([Link](https://www.fli
 ![Hardware Setup](assets/setup.jpg)
 Figure 2: Hardware setup (1: _FLIR BFS-U3-23S3M-C_ cameras, 2: _Optoma UHZ50_ 4K projector, 3: ordinary wooden tabletop)
 
-# Step 1: Install dependencies
+# Step 1: Install dependencies (currently tested under Ubuntu 20.04, Ubuntu 22.04 and Ubuntu 24.04)
 
 ## Install Python dependencies:
+
+A pyproject.toml file is provided. Spinnaker SDK and spinnaker-python are not available via pip, so they need to be installed manually (see below)
 
 ```
 opencv-python==4.5.5.64
@@ -28,8 +30,17 @@ numpy==1.24.3
 keras==2.9.0
 ```
 
-For Flir BlackFly S cameras: Install Spinnaker SDK and PySpin by following the official guide: https://www.flir.com/products/spinnaker-sdk/
-For compatibility reasons, `spinnaker-python==3.1.0.79` will work, newer versions might not.
+**Install Spinnaker SDK**:
+For Flir BlackFly S cameras: Install Spinnaker SDK following the official guide: https://www.flir.com/products/spinnaker-sdk/
+
+**Install spinnaker-python**:
+Download the wheel file. When using uv, spinnaker-python can be installed like this: 
+`uv pip install /PATH/TO/FILE/spinnaker_python-4.3.0.189-cp310-cp310-linux_x86_64/spinnaker_python-..._x86_64.whl`
+
+Hint for using multiple cameras. You might want to increase the USB bandwidth limit for your cameras. 
+To set it to 4000 MB, run the following command (this needs to be done every time you reboot your computer):
+`sudo sh -c 'echo 4000 > /sys/module/usbcore/parameters/usbfs_memory_mb'`
+
 
 
 ## Install dependencies for SDL frontend (optional)
