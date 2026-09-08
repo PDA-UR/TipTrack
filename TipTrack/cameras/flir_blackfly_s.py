@@ -16,12 +16,12 @@ INTRINSIC_CAMERA_CALIBRATION:bool = False  # Enable to load stored intrinsic cam
 
 FRAME_WIDTH =  1920  # 1920  # 800
 FRAME_HEIGHT = 1200 # 1200  # 600
-EXPOSURE_TIME_MICROSECONDS = 100  # 600  must be lower than the frame time (FRAMERATE / 1000) to not reduce the framerate
+EXPOSURE_TIME_MICROSECONDS = 600  # 600  must be lower than the frame time (FRAMERATE / 1000) to not reduce the framerate
 GAIN = 18  # 18  # Controls the amplification of the video signal in dB.
 FRAMERATE = 158  # 158  # Target number of Frames per Second (Min: 1, Max: 158)
 NUM_BUFFERS = 1  # Number of roi buffers per camera
 
-USE_HARDWARE_TRIGGER = False
+USE_HARDWARE_TRIGGER = True
 
 # Specify the Serial Numbers of the primary and secondary camera. Needed for the hardware trigger, but only if USE_HARDWARE_TRIGGER=True
 SERIAL_NUMBER_PRIMARY = str(22260470)
