@@ -3,12 +3,13 @@ import os
 import cv2
 import numpy as np
 import configparser
+import Constants
 
 CONFIG_FILE_PATH = os.path.join(os.getcwd(), 'TipTrack', 'config')
 # CONFIG_FILE_PATH = os.path.join('../../', 'TipTrack', 'config')
 CONFIG_FILE_NAME = 'config.ini'
 
-FLIP_IMAGE = False  # Flip the output image 180° -> Needed if cameras see the projection area upside down
+FLIP_IMAGE = Constants.FLIP_IMAGE  # Flip the output image 180° -> Needed if cameras see the projection area upside down
 
 OFFSET_PX = 10  # If the line is not properly aligned with the pen tip, you can set an offset here to correct for this
 

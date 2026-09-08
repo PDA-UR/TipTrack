@@ -32,3 +32,7 @@ UNSCALED_PALETTE_Y_POS = 0
 
 # name of the unix socket
 UNIX_SOCK_NAME = 'uds_test'
+
+# Flip the detected pen events 180° -> Needed if cameras see the projection area upside down. We do not flip the entire
+# image for performance reasons, but only the detected pen events.
+FLIP_IMAGE = True
