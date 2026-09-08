@@ -21,7 +21,10 @@ from TipTrack.pen_events.pen_state import PenState
 from TipTrack.pen_events.ir_pen import IRPen
 from TipTrack.cameras.flir_blackfly_s import FlirBlackflyS
 from TipTrack.utility.mouse_input_generator import MouseInputGenerator
+import Constants
 
+# Set this flag to True to treat long presses as right clicks. This still causes dragging to be somewhat buggy.
+LONG_PRESS_EQUALS_RIGHT_CLICK = False
 
 WINDOW_WIDTH = Constants.OUTPUT_WINDOW_WIDTH
 WINDOW_HEIGHT = Constants.OUTPUT_WINDOW_HEIGHT
@@ -44,7 +47,8 @@ class HIDDevice:
         self.flir_blackfly_s = FlirBlackflyS(subscriber=self)
         self.mouse_input_generator = MouseInputGenerator(WINDOW_WIDTH, WINDOW_HEIGHT)
 
-        # Workaround so that this script does not terminate itself
+        # Workaround so that this script does not terminate itself. It needs to be running because it receives the
+        # frames from the cameras from a separate thread.
         thread = threading.Thread(target=self.debug_mode_thread)
         thread.start()
 
@@ -53,40 +57,38 @@ class HIDDevice:
             time.sleep(1)
 
     def on_new_frame_group(self, frames, camera_serial_numbers, matrices):
-        """ When new frames are available from the primary camera(s).
+        """ When new frames are available from the camera(s).
 
-        This method will be called automatically every time new frames are available from the primary camera(s) used
+        This method will be called automatically every time new frames are available from the camera(s) used
         for detecting the pen events on the surface.
 
-
         """
-        if len(frames) > 0:
+        if len(frames) > 0: # If frames are available, use them to detect pen events
             active_pen_events, stored_lines, pen_events_to_remove = self.ir_pen.get_ir_pen_events(frames, matrices)
 
+            # Now that we have pen events, we can process them further to generate mouse events
             self.process_events(active_pen_events)
 
     def process_events(self, active_pen_events):
-        state = 'hover'
+        state = 'hover'  # Default state is hover
         draw_just_started = False
         draw_just_ended = False
 
-        x = 0
-        y = 0
-
-        # TODO: Deal with multiple pens
+        # TODO: Deal with multiple pens. Currently only the first event from the list is used for generating mouse events.
         active_pen_event = active_pen_events[0]
 
         x = active_pen_event.x
         y = active_pen_event.y
+
         if active_pen_event.state == PenState.DRAG:
             state = 'draw'
 
-        if self.last_state == 'hover' and state == 'draw':
+        if self.last_state == 'hover' and state == 'draw':  # Remember the timestamp when the draw event started
             self.draw_start_timestamp = time.time()
             # print('Hover to draw')
             draw_just_started = True
             self.logging_draw_events = True
-        elif self.last_state == 'draw' and state == 'hover':
+        elif self.last_state == 'draw' and state == 'hover':  # Remember the timestamp when the draw event ended
             # print('Draw to hover')
             draw_just_ended = True
             self.current_click_type = 'left'
@@ -95,13 +97,13 @@ class HIDDevice:
             if state == 'draw':
                 self.last_draw_coords.append((x, y))
 
-                # If the event is not stationary
                 if self.is_click_stationary():
                     # Reset
+                    print('Stationary click/draw detected')
                     self.current_click_type = 'left'
                     self.logging_draw_events = False
                     self.last_draw_coords = []
-                else:
+                elif LONG_PRESS_EQUALS_RIGHT_CLICK:
                     now = time.time()
                     # print(now, self.draw_start_timestamp, now - self.draw_start_timestamp)
                     if now - self.draw_start_timestamp >= LONG_CLICK_TIME_SEC:
@@ -123,6 +125,7 @@ class HIDDevice:
         if 0 <= x <= WINDOW_WIDTH and 0 <= y <= WINDOW_HEIGHT:
             # print(int(x), int(y))
 
+            # Move the mouse to the new position
             self.mouse_input_generator.move_event(int(x), int(y))
 
             if draw_just_started:

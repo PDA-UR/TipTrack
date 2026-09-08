@@ -1,7 +1,7 @@
 [project]
 name = "tiptrack"
 version = "0.1.0"
-requires-python = ">=3.10"
+requires-python = ">=3.10.4,<3.11"
 dependencies = [
     "pynput==1.8.2",
     "scikit-image==0.25.2",

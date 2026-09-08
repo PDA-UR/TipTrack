@@ -59,10 +59,7 @@ PALETTE_POS_Y = SCALE_RES * UNSCALED_PALETTE_Y_POS
 
 class Main:
     """ Entry point to the TipTrack Software
-
-
     """
-
     
     class Tool(Enum):
         TOOL_DRAW = "draw"
