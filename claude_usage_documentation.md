@@ -14,6 +14,25 @@ The authorship of the code is also marked in the source:
 - `Written with the help of Claude Code` on functions or lines it added or changed in
   human-written files.
 
+## 2026-12-02: Clamp the camera buffer count to the SDK's minimum (`flir_blackfly_s.py`)
+
+### What changed
+
+`FlirBlackflyS.apply_camera_settings()` sets `StreamBufferCountManual` to
+`max(NUM_BUFFERS, minimum the SDK allows)` instead of `NUM_BUFFERS` alone.
+
+### Why / alternatives
+
+Spinnaker 4.4 requires at least 2 stream buffers and rejects `NUM_BUFFERS = 1` with an
+`OutOfRangeException`. `__init_multiple_cameras()` catches it and returns before
+`BeginAcquisition()`, so no frames arrived and the calibration tool showed no camera preview.
+Clamping follows how the same method already treats exposure time, gain and frame rate, and keeps a
+single buffer on SDK versions that allow it. With the `NewestOnly` buffer handling mode the extra
+buffer adds no latency: the camera still hands over only the newest frame.
+
+- Setting `NUM_BUFFERS = 2`: rejected because it would also change the setup on SDK versions
+  that accept a single buffer.
+
 ## 2026-09-08: Fix window dragging with the pen as mouse (`hid_device.py`)
 
 ### What changed

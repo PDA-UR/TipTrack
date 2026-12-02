@@ -19,7 +19,7 @@ FRAME_HEIGHT = 1200 # 1200  # 600
 EXPOSURE_TIME_MICROSECONDS = 600  # 600  must be lower than the frame time (FRAMERATE / 1000) to not reduce the framerate
 GAIN = 18  # 18  # Controls the amplification of the video signal in dB.
 FRAMERATE = 158  # 158  # Target number of Frames per Second (Min: 1, Max: 158)
-NUM_BUFFERS = 1  # Number of roi buffers per camera
+NUM_BUFFERS = 1  # Number of image buffers per camera; raised to the SDK's minimum if that is higher
 
 USE_HARDWARE_TRIGGER = True
 
@@ -441,7 +441,9 @@ class FlirBlackflyS:
             print('Default Buffer Count: %d' % buffer_count.GetValue())
             print('Maximum Buffer Count: %d' % buffer_count.GetMax())
 
-        buffer_count.SetValue(NUM_BUFFERS)
+        # Written with the help of Claude Code: newer Spinnaker versions require at least 2 buffers and
+        # reject a smaller value, which would stop the camera setup before acquisition starts
+        buffer_count.SetValue(max(NUM_BUFFERS, buffer_count.GetMin()))
 
         # handling_mode_entry = handling_mode.GetEntryByName('NewestFirst')
         handling_mode_entry = handling_mode.GetEntryByName('NewestOnly')
