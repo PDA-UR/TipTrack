@@ -1,7 +1,7 @@
 
 
 # Transparency on AI usage: Claude Code has been used to identify and fix bugs in this file. All changes are documented
-#  in claude_improvements_hid_device.py for full transparency.
+#  in claude_usage_documentation.md for full transparency.
 
 # The UInput package is used to create a virtual input device
 from evdev import UInput, ecodes as e, AbsInfo, UInputError
