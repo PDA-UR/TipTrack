@@ -7,5 +7,8 @@ dependencies = [
     "scikit-image==0.25.2",
     "tensorflow==2.9.1",
     "numpy==1.24.3",
-    "opencv-python==4.5.5.64"
+    "opencv-python==4.5.5.64",
+    # Written with the help of Claude Code: runs the CNN from its TFLite file; tensorflow above is
+    # still needed for training (cnn/) and for cnn/convert_cnn_to_tflite.py
+    "ai-edge-litert"
 ]

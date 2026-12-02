@@ -3,11 +3,14 @@ import os
 import datetime
 from threading import Lock
 
-from tensorflow import keras, lite
+# Written with the help of Claude Code: the CNN runs from a TFLite file with LiteRT, without TensorFlow
+from ai_edge_litert.interpreter import Interpreter
 import numpy as np
 
 
-MODEL_PATH = 'cnn/models/TipTrack_CNN'  # 'model_2023_026'  # 'cnn'  # Put the folder path here for the desired cnn
+# Written with the help of Claude Code: TFLite file written by cnn/convert_cnn_to_tflite.py from the
+# Keras SavedModel cnn/models/TipTrack_CNN
+MODEL_PATH = 'cnn/models/TipTrack_CNN.tflite'
 
 # Allowed states for CNN prediction
 STATES = ['draw', 'hover', 'hover_far', 'undefined']
@@ -39,10 +42,9 @@ class IRPenCNN:
     def __init__(self):
         self.__init_keras()
 
+    # Written with the help of Claude Code: loads the converted TFLite file
     def __init_keras(self):
-        keras.backend.clear_session()
-        self.keras_lite_model = LiteModel.from_keras_model(keras.models.load_model(MODEL_PATH))
-        # self.keras_lite_model = keras.models.load_model(MODEL_PATH)
+        self.keras_lite_model = LiteModel.from_file(MODEL_PATH)
 
     # @timeit('Predict')
     def get_prediction(self, img):
@@ -75,15 +77,10 @@ class IRPenCNN:
 # source: Michael Wurm, 2019 on medium
 # https://micwurm.medium.com/using-tf-lite-to-speed-up-predictions-a3954886eb98
 class LiteModel:
+    # Written with the help of Claude Code: LiteRT's interpreter instead of TensorFlow's
     @classmethod
     def from_file(cls, model_path):
-        return LiteModel(lite.Interpreter(model_path=model_path))
-
-    @classmethod
-    def from_keras_model(cls, kmodel):
-        converter = lite.TFLiteConverter.from_keras_model(kmodel)
-        tflite_model = converter.convert()
-        return LiteModel(lite.Interpreter(model_content=tflite_model))
+        return LiteModel(Interpreter(model_path=model_path))
 
     def __init__(self, interpreter):
         self.interpreter = interpreter
