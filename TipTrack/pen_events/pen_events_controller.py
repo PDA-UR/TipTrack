@@ -1,7 +1,7 @@
 
 import time
 import numpy as np
-from scipy.spatial import distance
+import math
 
 from TipTrack.pen_events.pen_state import PenState
 
@@ -162,7 +162,7 @@ class PenEventsController:
 
     # Combine a PenEvent from the previous frame with a new PenEvent from the current frame
     def __merge_events(self, active_pen_event, new_pen_event, current_timestamp, active_pen_events, new_pen_events):
-        if (distance.euclidean(new_pen_event.get_coordinates(), active_pen_event.get_coordinates())) > 200:
+        if (math.dist(new_pen_event.get_coordinates(), active_pen_event.get_coordinates())) > 200:
             # print('Dist')
             pass
 
@@ -198,7 +198,7 @@ class PenEventsController:
 
         for i in range(len(point_list_one)):
             for j in range(len(point_list_two)):
-                distance_between_points = distance.euclidean(point_list_one[i].get_coordinates(),
+                distance_between_points = math.dist(point_list_one[i].get_coordinates(),
                                                              point_list_two[j].get_coordinates())
                 distances.append([i, j, distance_between_points])
 
