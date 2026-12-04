@@ -3,13 +3,9 @@ import os
 import datetime
 from threading import Lock
 
-# Written with the help of Claude Code: the CNN runs from a TFLite file with LiteRT, without TensorFlow
 from ai_edge_litert.interpreter import Interpreter
 import numpy as np
 
-
-# Written with the help of Claude Code: TFLite file written by cnn/convert_cnn_to_tflite.py from the
-# Keras SavedModel cnn/models/TipTrack_CNN
 MODEL_PATH = 'cnn/models/TipTrack_CNN.tflite'
 
 # Allowed states for CNN prediction
@@ -39,12 +35,12 @@ def timeit(prefix):
 class IRPenCNN:
     keras_lite_model = None
 
-    def __init__(self):
-        self.__init_keras()
+    def __init__(self, model_path=MODEL_PATH):
+        self.__init_keras(model_path)
 
     # Written with the help of Claude Code: loads the converted TFLite file
-    def __init_keras(self):
-        self.keras_lite_model = LiteModel.from_file(MODEL_PATH)
+    def __init_keras(self, model_path):
+        self.keras_lite_model = LiteModel.from_file(model_path)
 
     # @timeit('Predict')
     def get_prediction(self, img):
