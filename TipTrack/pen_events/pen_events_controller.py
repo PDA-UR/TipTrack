@@ -13,6 +13,8 @@ from TipTrack.pen_events.pen_state import PenState
 
 NUM_HOVER_EVENTS_TO_END_LINE = 5  # We expect at least X Hover Events in a row to end that pen event
 
+NUM_DRAW_EVENTS_TO_START_LINE = 2  # Filter out single misdetections
+
 # Amount of time a pen can be missing until the pen event will be ended
 TIME_POINT_MISSING_THRESHOLD_MS = 60  # 15
 
@@ -132,6 +134,12 @@ class PenEventsController:
             if len(final_pen_event.state_history) >= 2 and final_pen_event.state == PenState.DRAG and \
                     final_pen_event.state_history[-2] == PenState.HOVER:
                 # print('Single drag to hover')
+                final_pen_event.state = PenState.HOVER
+
+            # Written with the help of Claude Code: a newly seen pen should be counted as HOVER first,
+            # so a single bright spot which could be a misdetection never starts a line
+            num_frames_seen_for_this_event = len(final_pen_event.state_history) + 1
+            if final_pen_event.state == PenState.DRAG and num_frames_seen_for_this_event < NUM_DRAW_EVENTS_TO_START_LINE:
                 final_pen_event.state = PenState.HOVER
 
             # Check if there are too many hover events. End event if this is the case
